@@ -1,6 +1,12 @@
 package com.lapseclock.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,22 +86,39 @@ fun LapseApp(
         if (screen != Screen.Clock) infoOpen = false
     }
 
+    // 当前该盖在时钟上面的是哪一页；null 表示回到时钟
+    val overlayPage = when {
+        screen == Screen.Settings -> Overlay.Settings
+        screen == Screen.Export -> Overlay.Export
+        infoOpen -> Overlay.Info
+        pomodoroOpen -> Overlay.Pomodoro
+        else -> null
+    }
+    // 退场动画期间 overlayPage 已经变回 null，但帘子还得继续显示旧页面
+    var lastOverlay by remember { mutableStateOf<Overlay?>(null) }
+    if (overlayPage != null) lastOverlay = overlayPage
+
+    val overlayVisible = remember { MutableTransitionState(false) }
+    overlayVisible.targetState = overlayPage != null
+    // 帘子完全拉开后底层时钟不再参与组合，省掉每秒空转；
+    // 进入 / 退出的动画期间必须留着它，否则帘子移动时露出来的是黑底而不是时钟
+    val curtainFullyOpen = overlayVisible.currentState && overlayVisible.targetState
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        BackHandler(enabled = screen != Screen.Clock || infoOpen || pomodoroOpen) {
-            when {
-                pomodoroOpen -> pomodoroOpen = false
-                infoOpen -> infoOpen = false
-                else -> onBack()
+        BackHandler(enabled = overlayPage != null) {
+            when (overlayPage) {
+                Overlay.Pomodoro -> pomodoroOpen = false
+                Overlay.Info -> infoOpen = false
+                Overlay.Settings, Overlay.Export -> onBack()
+                null -> Unit
             }
         }
 
-        // 只在时钟真正露出时组合它：设置/合成/数据屏/番茄钟是整屏不透明覆盖层，
-        // 若时钟仍在下面，既会每秒空转重组，手势也可能穿透到被盖住的时钟上
-        if (screen == Screen.Clock && !infoOpen && !pomodoroOpen) {
+        if (!curtainFullyOpen) {
             ClockScreen(
                 settings = settings,
                 status = status,
@@ -113,60 +136,79 @@ fun LapseApp(
                 pomodoroText = if (pomodoro.running) "${pomodoro.label} ${pomodoro.clockText}" else null,
                 weather = weather,
                 gold = gold,
+                // 帘子盖着的时候不准底层时钟接手势，避免点设置时顺手切了主题
+                interactive = overlayPage == null,
             )
         }
 
-        if (infoOpen) {
-            InfoScreen(
-                store = store,
-                settings = settings,
-                status = status,
-                weather = weather,
-                onBack = { infoOpen = false },
-            )
-        }
+        // 拉帘：新页面从顶部整屏罩下来，关的时候再向上卷回去；
+        // 下面的时钟原地不动，帘子移动时能看见它被逐渐盖住 / 逐渐露出
+        AnimatedVisibility(
+            visibleState = overlayVisible,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(
+                animationSpec = tween(CURTAIN_MS, easing = FastOutSlowInEasing),
+                initialOffsetY = { -it },
+            ),
+            exit = slideOutVertically(
+                animationSpec = tween(CURTAIN_MS, easing = FastOutSlowInEasing),
+                targetOffsetY = { -it },
+            ),
+        ) {
+            when (lastOverlay) {
+                Overlay.Info -> InfoScreen(
+                    store = store,
+                    settings = settings,
+                    status = status,
+                    weather = weather,
+                    onBack = { infoOpen = false },
+                )
 
-        if (pomodoroOpen) {
-            PomodoroScreen(
-                pomodoro = pomodoro,
-                theme = clockTheme,
-                onDismiss = { pomodoroOpen = false },
-            )
-        }
+                Overlay.Pomodoro -> PomodoroScreen(
+                    pomodoro = pomodoro,
+                    theme = clockTheme,
+                    onDismiss = { pomodoroOpen = false },
+                )
 
-        when (screen) {
-            Screen.Settings -> SettingsSheet(
-                settings = settings,
-                status = status,
-                store = store,
-                onDismiss = onBack,
-                onTakeShot = onTakeShot,
-                onSetInterval = onSetInterval,
-                onSetResolution = onSetResolution,
-                onSetUse24h = onSetUse24h,
-                onSetPaused = onSetPaused,
-                onSetSoftBrightness = onSetSoftBrightness,
-                onSetBurnShiftLevel = onSetBurnShiftLevel,
-                onSetWatermarkEnabled = onSetWatermarkEnabled,
-                onSetWatermarkText = onSetWatermarkText,
-                onSetWatermarkShowTime = onSetWatermarkShowTime,
-                onSetWeatherCity = onSetWeatherCity,
-                onSetUseLocation = onSetUseLocation,
-                onSetThemeId = onSetThemeId,
-                onSetAutoExport = onSetAutoExport,
-            )
+                Overlay.Settings -> SettingsSheet(
+                    settings = settings,
+                    status = status,
+                    store = store,
+                    onDismiss = onBack,
+                    onTakeShot = onTakeShot,
+                    onSetInterval = onSetInterval,
+                    onSetResolution = onSetResolution,
+                    onSetUse24h = onSetUse24h,
+                    onSetPaused = onSetPaused,
+                    onSetSoftBrightness = onSetSoftBrightness,
+                    onSetBurnShiftLevel = onSetBurnShiftLevel,
+                    onSetWatermarkEnabled = onSetWatermarkEnabled,
+                    onSetWatermarkText = onSetWatermarkText,
+                    onSetWatermarkShowTime = onSetWatermarkShowTime,
+                    onSetWeatherCity = onSetWeatherCity,
+                    onSetUseLocation = onSetUseLocation,
+                    onSetThemeId = onSetThemeId,
+                    onSetAutoExport = onSetAutoExport,
+                )
 
-            Screen.Export -> ExportScreen(
-                store = store,
-                state = exportState,
-                onDismiss = onBack,
-                onStart = onStartExport,
-                onCancel = onCancelExport,
-                onReset = onResetExport,
-                onDeleteSources = onDeleteSources,
-            )
+                Overlay.Export -> ExportScreen(
+                    store = store,
+                    state = exportState,
+                    onDismiss = onBack,
+                    onStart = onStartExport,
+                    onCancel = onCancelExport,
+                    onReset = onResetExport,
+                    onDeleteSources = onDeleteSources,
+                )
 
-            Screen.Clock -> Unit
+                null -> Unit
+            }
         }
     }
 }
+
+/** 盖在时钟上的整屏页面。没进 Screen 枚举的岁月屏 / 番茄钟也留在这里统一做转场 */
+private enum class Overlay { Info, Pomodoro, Settings, Export }
+
+/** 拉帘时长：足够看清动作，又不会让点设置后有明显的等待感 */
+private const val CURTAIN_MS = 320
