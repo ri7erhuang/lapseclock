@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,7 +123,8 @@ internal fun freeTravel(space: Dp, content: Dp, reserve: Dp): Dp =
  * - 单击：唤出右上角控件
  * - 双击：切下一套皮肤（自动 → 墨白 → 暖夜 → 青瓷 → 胶片 → 赛博 → 自动）
  * - 长按：打开设置
- * - 左滑：进入第二屏（数据）
+ * - 左滑：进入第二屏（数据），下滑：进入番茄钟。
+ *   两者都只在明确的横向 / 纵向下滑动时触发，下拉状态栏不会误触
  */
 @Composable
 fun ClockScreen(
@@ -239,26 +239,18 @@ fun ClockScreen(
                 )
             }
             .pointerInput(sleeping) {
-                // 横向和纵向共用一个 drag 检测器，按主轴判定：
-                // 两个 detectXxxDragGestures 并行会互相抢事件，实际只会有一个生效
-                val threshold = 70.dp.toPx()
-                var dx = 0f
-                var dy = 0f
-                detectDragGestures(
-                    onDragStart = { dx = 0f; dy = 0f },
-                    onDragEnd = {
-                        if (!sleeping) {
-                            if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
-                                if (dx < -threshold) onSwipeLeft()
-                            } else if (dy > threshold) {
-                                onSwipeDown()
-                            }
-                        }
-                        dx = 0f
-                        dy = 0f
+                // 主轴判定 + 不消费纵向：下拉状态栏不再误触左滑 / 下滑进番茄钟。
+                // 顶部一小条留给系统唤起状态栏，从那里下滑不算进入番茄钟。
+                val threshold = SWIPE_THRESHOLD.toPx()
+                val topGuard = 48.dp.toPx()
+                detectAxisSwipe(
+                    onHorizontal = { dx ->
+                        if (!sleeping && dx < -threshold) onSwipeLeft()
                     },
-                    onDragCancel = { dx = 0f; dy = 0f },
-                ) { _, drag -> dx += drag.x; dy += drag.y }
+                    onVertical = { dy, startY ->
+                        if (!sleeping && startY > topGuard && dy > threshold) onSwipeDown()
+                    },
+                )
             },
         contentAlignment = Alignment.Center,
     ) {

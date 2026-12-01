@@ -98,7 +98,7 @@ class CaptureController(
             )
             return false
         }
-        val s = repo.settings.first()
+        val s = readSettings() ?: return false
         val ok = cameraLock.withLock {
             if (imageCapture == null) bindInternal(o)
             val ic = imageCapture
@@ -153,6 +153,7 @@ class CaptureController(
             // 绑定失败时清掉引用，避免下次 shoot 拿到一个没绑定成功的旧 use case
             imageCapture = null
             provider = null
+            android.util.Log.e("LapseClock", "相机绑定失败", t)
             _status.value = _status.value.copy(
                 bound = false,
                 lastError = "相机绑定失败: ${t.message}",
@@ -187,7 +188,12 @@ class CaptureController(
             refreshCounts()
 
             while (isActive) {
-                val s = repo.settings.first()
+                val s = readSettings()
+                if (s == null) {
+                    // DataStore 偶发读失败：等一秒再试，别让拍照循环协程直接挂掉
+                    delay(1000)
+                    continue
+                }
 
                 if (isSleeping(s.manualSleep, s.autoSleepSnoozeNight)) {
                     _status.value = _status.value.copy(loopActive = false, sleeping = true)
@@ -282,7 +288,11 @@ class CaptureController(
                         val left = target - System.currentTimeMillis()
                         if (left <= 0L) break
                         delay(left.coerceAtMost(WAIT_SLICE_MS))
-                        val cur = repo.settings.first()
+                        val cur = readSettings()
+                        if (cur == null) {
+                            interrupted = true
+                            break
+                        }
                         if (cur.paused || isSleeping(cur.manualSleep, cur.autoSleepSnoozeNight)) {
                             interrupted = true
                             break
@@ -478,6 +488,16 @@ class CaptureController(
         suspendCancellableCoroutine { cont ->
             f.addListener({ if (cont.isActive) cont.resume(f.get()) }, executor)
         }
+
+    /** 统一读设置：偶发失败只记日志并返回 null，由调用方决定退避重试 */
+    private suspend fun readSettings(): AppSettings? = try {
+        repo.settings.first()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        android.util.Log.e("LapseClock", "读取设置失败", t)
+        null
+    }
 
     companion object {
         /** 90 与 100 肉眼几乎无差，单张体积约省一半；CameraX 直存与水印重编码共用 */

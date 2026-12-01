@@ -2,7 +2,6 @@ package com.lapseclock.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,16 +128,11 @@ fun InfoScreen(
             .fillMaxSize()
             .background(theme.bg)
             .pointerInput(Unit) {
-                val threshold = 70.dp.toPx()
-                var accumulated = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { accumulated = 0f },
-                    onDragEnd = {
-                        if (accumulated > threshold) onBack()
-                        accumulated = 0f
-                    },
-                    onDragCancel = { accumulated = 0f },
-                ) { _, dragAmount -> accumulated += dragAmount }
+                // 与时钟页同一套判定：明确的横向滑动才返回，下拉状态栏不误触
+                val threshold = SWIPE_THRESHOLD.toPx()
+                detectAxisSwipe(onHorizontal = { dx ->
+                    if (dx > threshold) onBack()
+                })
             },
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 12.dp)) {

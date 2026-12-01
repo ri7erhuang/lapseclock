@@ -91,6 +91,10 @@ class ExportController(
                     return@launch
                 }
                 _state.value = ExportState.Running(0, files.size)
+                android.util.Log.i(
+                    "LapseClock",
+                    "开始合成: $sortedDates ${files.size} 帧 ${width}x$height@$fps auto=$auto",
+                )
 
                 val frames = withContext(Dispatchers.IO) {
                     val dir = File(app.cacheDir, "export").apply { mkdirs() }
@@ -120,6 +124,7 @@ class ExportController(
                 _state.value = ExportState.Done(uri, durationMs, frames, sortedDates, auto)
             } catch (t: Throwable) {
                 outFile?.delete()
+                android.util.Log.e("LapseClock", "合成失败", t)
                 _state.value = ExportState.Failed(t.message ?: t.toString())
             }
         }

@@ -85,13 +85,17 @@ fun LapseApp(
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        BackHandler(enabled = screen != Screen.Clock || infoOpen) {
-            if (infoOpen) infoOpen = false else onBack()
+        BackHandler(enabled = screen != Screen.Clock || infoOpen || pomodoroOpen) {
+            when {
+                pomodoroOpen -> pomodoroOpen = false
+                infoOpen -> infoOpen = false
+                else -> onBack()
+            }
         }
 
-        // 只在时钟真正露出时组合它：设置/合成/数据屏是整屏不透明覆盖层，
+        // 只在时钟真正露出时组合它：设置/合成/数据屏/番茄钟是整屏不透明覆盖层，
         // 若时钟仍在下面，既会每秒空转重组，手势也可能穿透到被盖住的时钟上
-        if (screen == Screen.Clock && !infoOpen) {
+        if (screen == Screen.Clock && !infoOpen && !pomodoroOpen) {
             ClockScreen(
                 settings = settings,
                 status = status,
