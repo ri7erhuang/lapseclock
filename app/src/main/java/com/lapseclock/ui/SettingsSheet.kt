@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -37,11 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.lapseclock.CrashLog
 import com.lapseclock.capture.CaptureStatus
 import com.lapseclock.BuildConfig
 import com.lapseclock.capture.PhotoStore
@@ -89,6 +92,12 @@ fun SettingsSheet(
     var stats by remember { mutableStateOf<StoreStats?>(null) }
     var latest by remember { mutableStateOf<File?>(null) }
     var fullPreview by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var crashText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        crashText = withContext(Dispatchers.IO) { CrashLog.read(context) }
+    }
 
     // 索引查询是内存操作，但仍然放到 IO，避免首帧建索引卡在组合里
     LaunchedEffect(status.lastShotAt) {
@@ -342,6 +351,36 @@ fun SettingsSheet(
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
+            }
+
+            SectionTitle("诊断")
+            val crash = crashText
+            if (crash.isNullOrBlank()) {
+                Text(
+                    text = "没有异常记录。App 闪退时会把堆栈写进 crash.log，下次打开可在这里查看。",
+                    color = panelDim,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            } else {
+                Text(
+                    text = "上次异常记录（最近 1200 字）：",
+                    color = panelErr,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                Text(
+                    text = crash.takeLast(1200),
+                    color = panelDim,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                OutlinedButton(onClick = {
+                    CrashLog.clear(context)
+                    crashText = null
+                }) {
+                    Text("清空记录", color = panelText, fontSize = 13.sp)
+                }
             }
 
             Spacer(modifier = Modifier.height(40.dp))

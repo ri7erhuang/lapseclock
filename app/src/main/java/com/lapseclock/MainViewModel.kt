@@ -73,18 +73,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .map { it.useLocation to it.weatherCity.trim() }
                 .debounce(800L)
                 .distinctUntilChanged()
-                .collect { refreshWeather() }
+                .collect { safeRefreshWeather() }
         }
         // 常规刷新：每 5 分钟（休眠不刷新）
         viewModelScope.launch {
             while (true) {
                 delay(REFRESH_INTERVAL_MS)
-                if (!sleepingNow()) refreshWeather()
+                if (!sleepingNow()) safeRefreshWeather()
             }
         }
     }
 
-    fun refreshWeatherNow() = viewModelScope.launch { refreshWeather() }
+    fun refreshWeatherNow() = viewModelScope.launch { safeRefreshWeather() }
+
+    /** 天气刷新兜底：网络/DataStore 异常只记日志，不能让后台协程挂掉把进程带崩 */
+    private suspend fun safeRefreshWeather() {
+        try {
+            refreshWeather()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            android.util.Log.e("LapseClock", "天气刷新异常", t)
+        }
+    }
 
     /** 当前是否处于休眠：手动休眠优先，其次夜间时段且当晚没被手动唤醒 */
     fun sleepingNow(): Boolean = with(settings.value) {
@@ -109,7 +120,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // 积存金：每 5 分钟（休眠不刷新）
         viewModelScope.launch {
             while (true) {
-                if (!sleepingNow()) refreshGold()
+                try {
+                    if (!sleepingNow()) refreshGold()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    android.util.Log.e("LapseClock", "积存金刷新异常", t)
+                }
                 delay(REFRESH_INTERVAL_MS)
             }
         }
@@ -131,7 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     throw e
                 } catch (t: Throwable) {
                     // 一次检查失败不能让自动合成永远停摆
-                    android.util.Log.w("LapseClock", "自动合成检查失败: ${t.message}")
+                    android.util.Log.e("LapseClock", "自动合成检查失败", t)
                 }
                 delay(60_000L)
             }
@@ -144,7 +161,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     try {
                         repo.setLastAutoExportDate(st.dates.last().toString())
                     } catch (t: Throwable) {
-                        android.util.Log.w("LapseClock", "记录自动合成日期失败: ${t.message}")
+                        android.util.Log.e("LapseClock", "记录自动合成日期失败", t)
                     }
                     android.util.Log.i(
                         "LapseClock",
@@ -185,6 +202,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         autoExportRetryAfter = System.currentTimeMillis() + AutoExportPolicy.RETRY_MS
+        android.util.Log.i(
+            "LapseClock",
+            "自动合成开始: $yesterday，${store.countOn(yesterday)} 帧",
+        )
         export.start(
             dates = listOf(yesterday),
             fps = AutoExportPolicy.FPS,
@@ -211,7 +232,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 android.util.Log.i("LapseClock", "积存金: $newPrice (上次 $prev)")
             }
             .onFailure {
-                android.util.Log.w("LapseClock", "积存金刷新失败: ${it.javaClass.simpleName} ${it.message}")
+                android.util.Log.w("LapseClock", "积存金刷新失败", it)
             }
     }
 
@@ -271,6 +292,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemeId(id: String) = viewModelScope.launch { repo.setThemeId(id) }
     fun setAutoExport(v: Boolean) = viewModelScope.launch { repo.setAutoExport(v) }
 
+    /** 每日一签被收下：记下日期，当天不再出现图标 */
+    fun markFortuneSeen() = viewModelScope.launch { repo.setLastFortuneDate(LocalDate.now().toString()) }
+
     /**
      * 合成结束后由用户在弹窗里确认，删除这些日期的源照片。
      * 只删用户明确选中的日期，不做任何"顺手清理"。
@@ -280,7 +304,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val removed = runCatching {
             withContext(Dispatchers.IO) { store.deleteDates(dates) }
         }.onFailure {
-            android.util.Log.w("LapseClock", "删除源照片失败: ${it.message}")
+            android.util.Log.e("LapseClock", "删除源照片失败", it)
         }.getOrDefault(0)
         if (removed > 0) {
             android.util.Log.i("LapseClock", "已删除 ${dates.size} 天的源照片 $removed 张")
