@@ -39,7 +39,7 @@ enum class PomodoroPhase { Focus, Break }
 
 /**
  * 番茄钟的计时状态放在上层（LapseApp），不放在页面里：
- * 用户可以右滑回主页看时间，专注倒计时必须继续走。
+ * 用户可以上滑回主页看时间，专注倒计时必须继续走。
  */
 class PomodoroUi(
     val phase: PomodoroPhase,
@@ -114,7 +114,7 @@ private fun vibrate(context: Context) {
 }
 
 /**
- * 番茄钟全屏页。点击中间的大数字开始 / 暂停，右滑返回。
+ * 番茄钟全屏页。点击中间的大数字开始 / 暂停，上滑返回。
  * 返回只是收起页面，倒计时继续在后台走。
  */
 @Composable
@@ -132,10 +132,10 @@ fun PomodoroScreen(
             .fillMaxSize()
             .background(theme.bg)
             .pointerInput(Unit) {
-                // 与时钟页同一套判定：明确的横向滑动才返回，下拉状态栏不误触
+                // 下滑进入、上滑退出：和入场手势同一条轴，返回方向才符合直觉
                 val threshold = SWIPE_THRESHOLD.toPx()
-                detectAxisSwipe(onHorizontal = { dx ->
-                    if (dx > threshold) onDismiss()
+                detectAxisSwipe(onVertical = { dy, _ ->
+                    if (dy < -threshold) onDismiss()
                 })
             },
         contentAlignment = Alignment.Center,
@@ -197,7 +197,7 @@ fun PomodoroScreen(
         }
 
         Text(
-            text = "右滑返回 · 计时不会停",
+            text = "上滑返回 · 计时不会停",
             color = theme.dim.copy(alpha = 0.6f),
             fontSize = 12.sp,
             modifier = Modifier

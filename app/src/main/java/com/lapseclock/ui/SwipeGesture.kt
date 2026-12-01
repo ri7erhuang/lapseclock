@@ -23,7 +23,7 @@ import kotlin.math.abs
  * @param onVertical 额外带上起始 Y，调用方可以据此忽略从顶部状态栏区域开始的下滑。
  */
 internal suspend fun PointerInputScope.detectAxisSwipe(
-    onHorizontal: (dx: Float) -> Unit,
+    onHorizontal: (dx: Float) -> Unit = {},
     onVertical: (dy: Float, startY: Float) -> Unit = { _, _ -> },
 ) {
     val slop = viewConfiguration.touchSlop
