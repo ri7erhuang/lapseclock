@@ -144,6 +144,8 @@ fun ClockScreen(
     pomodoroText: String?,
     weather: WeatherUi?,
     gold: GoldUi?,
+    /** 帘子盖着时为 false：时钟还组合着（给转场当底图），但不应该再接收手势 */
+    interactive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -217,11 +219,8 @@ fun ClockScreen(
 
     val showUi = !sleeping || sleepPeek
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            // 休眠时真正纯黑：主题底色（暖夜 #0C0906 等）仍会让 OLED 微微发光
-            .background(if (sleeping) Color.Black else theme.bg)
+    val gestures = if (interactive) {
+        Modifier
             .pointerInput(sleeping) {
                 detectTapGestures(
                     onTap = {
@@ -251,7 +250,17 @@ fun ClockScreen(
                         if (!sleeping && startY > topGuard && dy > threshold) onSwipeDown()
                     },
                 )
-            },
+            }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            // 休眠时真正纯黑：主题底色（暖夜 #0C0906 等）仍会让 OLED 微微发光
+            .background(if (sleeping) Color.Black else theme.bg)
+            .then(gestures),
         contentAlignment = Alignment.Center,
     ) {
         // 注意：composable lambda 里不能用 return 提前退出（会让 Compose 的组结构失衡，

@@ -23,8 +23,8 @@ android {
         applicationId = "com.lapseclock"
         minSdk = 31
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.2.2"
 
         buildConfigField("String", "QWEATHER_KEY", "\"${localProp("qweatherKey")}\"")
         buildConfigField("String", "QWEATHER_HOST", "\"${localProp("qweatherHost")}\"")
